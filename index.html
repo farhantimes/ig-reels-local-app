@@ -1,0 +1,1057 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>IG Reels Research &amp; Downloader</title>
+  <style>
+    :root {
+      --bg: #fafafa;
+      --card: #ffffff;
+      --border: #e5e5e5;
+      --text: #111111;
+      --muted: #666666;
+      --ghost: #eeeeee;
+      --accent: #e1306c;
+      --gold: #f59e0b;
+    }
+    body.dark {
+      --bg: #0f0f12;
+      --card: #1a1a20;
+      --border: #2c2c35;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --ghost: #272730;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      max-width: 1220px;
+      margin-inline: auto;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    h1 { font-size: 19px; margin: 0; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input[type="text"], input[type="number"], select {
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+      background: var(--card);
+      color: var(--text);
+      min-height: 36px;
+    }
+    input[type="text"] { flex: 1; min-width: 190px; }
+    button {
+      padding: 8px 13px;
+      border: 0;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--text);
+      color: var(--bg);
+      min-height: 36px;
+    }
+    button.primary { background: var(--accent); color: #fff; }
+    button.ghost { background: var(--ghost); color: var(--text); }
+    button.active { background: var(--accent); color: #fff; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    #status {
+      font-size: 13px;
+      color: var(--muted);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      margin-bottom: 12px;
+    }
+    #status.err { color: #ef4444; border-color: rgba(239, 68, 68, 0.45); }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .stat {
+      background: var(--ghost);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .stat-label { font-size: 11px; color: var(--muted); }
+    .stat-val { font-size: 16px; font-weight: 700; }
+
+    /* Responsive grid: Desktop 5-6 cols, Tablet 3-4 cols, Mobile 2 cols */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+    }
+    @media (max-width: 1024px) {
+      .grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+    }
+    @media (max-width: 640px) {
+      body { padding: 10px; }
+      h1 { font-size: 17px; }
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .card { padding: 10px; }
+    }
+
+    .tile {
+      position: relative;
+      border-radius: 10px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #272730, #16161c);
+      aspect-ratio: 9 / 16;
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: transform 0.12s ease;
+    }
+    .tile:hover { transform: translateY(-2px); }
+    .tile.selected { border-color: var(--accent); }
+    .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .tile-check {
+      position: absolute;
+      top: 7px;
+      left: 7px;
+      z-index: 3;
+      background: rgba(0, 0, 0, 0.72);
+      color: #fff;
+      padding: 3px 7px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      min-height: 26px;
+      border: 1.5px solid rgba(255,255,255,0.55);
+    }
+    .tile.selected .tile-check { background: var(--accent); border-color: #fff; }
+    .tile-top-right {
+      position: absolute;
+      top: 7px;
+      right: 7px;
+      z-index: 3;
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+    .mult-badge {
+      background: rgba(0, 0, 0, 0.75);
+      color: #fff;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .mult-badge.viral { background: var(--gold); color: #111; }
+    .save-btn {
+      background: rgba(0, 0, 0, 0.72);
+      color: #fff;
+      border: 0;
+      border-radius: 5px;
+      padding: 2px 7px;
+      min-height: 24px;
+      font-size: 13px;
+      line-height: 1.2;
+    }
+    .save-btn.saved { background: var(--accent); }
+    .tile-bottom {
+      position: absolute;
+      inset-inline: 0;
+      bottom: 0;
+      padding: 24px 8px 7px;
+      background: linear-gradient(transparent, rgba(0,0,0,0.82));
+      color: #fff;
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .hidden { display: none !important; }
+
+    /* Full-Screen Instagram-style Swipe Player Modal */
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.92);
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      overscroll-behavior: contain;
+    }
+    .modal-box {
+      background: var(--card);
+      color: var(--text);
+      border-radius: 14px;
+      max-width: 880px;
+      width: 100%;
+      height: min(88vh, 760px);
+      display: grid;
+      grid-template-columns: minmax(290px, 410px) 1fr;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .player-pane {
+      background: #000;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      touch-action: none;
+      user-select: none;
+    }
+    .player-pane video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      background: #000;
+      transition: transform 0.16s ease-out;
+    }
+    .player-overlay-top {
+      position: absolute;
+      top: 10px;
+      inset-inline: 10px;
+      z-index: 8;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+    }
+    .player-overlay-top button, .player-pill {
+      pointer-events: auto;
+      background: rgba(0, 0, 0, 0.62);
+      color: #fff;
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      backdrop-filter: blur(6px);
+    }
+    .swipe-hint {
+      position: absolute;
+      bottom: 54px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.62);
+      color: #fff;
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      pointer-events: none;
+      opacity: 0.85;
+    }
+    .video-err {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: rgba(0, 0, 0, 0.82);
+      color: #fff;
+      padding: 20px;
+      text-align: center;
+      z-index: 6;
+    }
+    .mobile-rail {
+      display: none;
+      position: absolute;
+      right: 10px;
+      bottom: 84px;
+      z-index: 7;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .mobile-rail button {
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
+      padding: 0;
+      background: rgba(0, 0, 0, 0.64);
+      color: #fff;
+      font-size: 17px;
+      backdrop-filter: blur(6px);
+    }
+    .mobile-rail button.saved { background: var(--accent); }
+    .info-pane {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+    }
+    .notes-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+    .note-item {
+      background: var(--ghost);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 12px;
+    }
+    .note-time {
+      color: var(--accent);
+      font-weight: 700;
+      cursor: pointer;
+      margin-right: 6px;
+    }
+
+    /* Full-screen Instagram Reels experience on Mobile & narrow Tablet */
+    @media (max-width: 760px) {
+      .modal { padding: 0; }
+      .modal-box {
+        max-width: none;
+        height: 100dvh;
+        border-radius: 0;
+        border: 0;
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr;
+        position: relative;
+      }
+      .player-pane { height: 100dvh; width: 100vw; }
+      .player-pane video { object-fit: cover; }
+      .mobile-rail { display: flex; }
+      .info-pane {
+        position: fixed;
+        inset-inline: 0;
+        bottom: 0;
+        max-height: 68dvh;
+        border-top-left-radius: 16px;
+        border-top-right-radius: 16px;
+        background: var(--card);
+        z-index: 10;
+        box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
+        transform: translateY(105%);
+        transition: transform 0.22s ease;
+      }
+      .info-pane.drawer-open { transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>IG Reels Research &amp; Downloader</h1>
+    <div class="row">
+      <button id="feedTabBtn" class="ghost active">Scanned Feed</button>
+      <button id="libraryTabBtn" class="ghost">Saved Library (<span id="savedCount">0</span>)</button>
+      <button id="themeBtn" class="ghost">Dark Mode</button>
+    </div>
+  </header>
+
+  <div id="scanCard" class="card">
+    <div class="row">
+      <input id="userInput" type="text" placeholder="Username or URL (e.g. officialaliayan or instagram.com/officialaliayan/reels)" value="officialaliayan" />
+      <label>Scan up to <input id="limitInput" type="number" min="1" max="500" value="24" style="width:78px" /></label>
+      <button id="scanBtn" class="primary">Scan Reels</button>
+    </div>
+  </div>
+
+  <div id="libraryBar" class="card hidden">
+    <div class="row">
+      <strong>Collection:</strong>
+      <select id="collectionFilter"></select>
+      <input id="newCollectionInput" type="text" placeholder="New collection name..." style="max-width:200px" />
+      <button id="addCollectionBtn" class="ghost">+ Add</button>
+    </div>
+  </div>
+
+  <div id="status" role="status" aria-live="polite">Enter a public username and click Scan Reels. Click any thumbnail to watch full-screen with swipe up/down.</div>
+
+  <div id="toolbarCard" class="card hidden">
+    <div id="statsRow" class="stats">
+      <div class="stat"><div class="stat-label">Reels</div><div id="statCount" class="stat-val">0</div></div>
+      <div class="stat"><div class="stat-label">Avg Views</div><div id="statAvg" class="stat-val">—</div></div>
+      <div class="stat"><div class="stat-label">Median Views</div><div id="statMedian" class="stat-val">—</div></div>
+      <div class="stat"><div class="stat-label">Top Outlier</div><div id="statTop" class="stat-val">—</div></div>
+    </div>
+
+    <div class="row" style="justify-content:space-between">
+      <div class="row">
+        <label>Sort:
+          <select id="sortSelect">
+            <option value="newest">Newest (Feed Order)</option>
+            <option value="oldest">Oldest First</option>
+            <option value="views">Most Viewed</option>
+            <option value="outlier">Top Outliers (× Median)</option>
+          </select>
+        </label>
+        <button id="advToggleBtn" class="ghost">Advanced Download ▾</button>
+      </div>
+      <div class="row">
+        <select id="modeSelect">
+          <option value="zip">ZIP (.zip)</option>
+          <option value="single">One by One (.mp4)</option>
+        </select>
+        <button id="downloadBtn" class="primary">Download Selected (0)</button>
+      </div>
+    </div>
+
+    <div id="advPanel" class="row hidden" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
+      <input id="rangeInput" type="text" placeholder="Range / count: 10, 1-10, 10-12, 20-40, 1-5, 10-12" value="1-10" />
+      <select id="paritySelect">
+        <option value="all">All</option>
+        <option value="odd">Odd only</option>
+        <option value="even">Even only</option>
+      </select>
+      <button id="applyRangeBtn" class="ghost">Apply Range</button>
+      <button id="selectAllBtn" class="ghost">Select All</button>
+      <button id="clearBtn" class="ghost">Clear</button>
+    </div>
+  </div>
+
+  <div id="grid" class="grid"></div>
+
+  <div id="playerModal" class="modal hidden">
+    <div class="modal-box">
+      <div id="playerPane" class="player-pane">
+        <div class="player-overlay-top">
+          <span id="playerCounter" class="player-pill">1 / 1</span>
+          <button id="mobileCloseBtn" type="button" title="Close">✕</button>
+        </div>
+        <video id="modalVideo" controls playsinline autoplay loop></video>
+        <div id="videoErrBox" class="video-err hidden">
+          <div>Could not load video stream.</div>
+          <button id="retryVideoBtn" class="primary" type="button">Retry</button>
+        </div>
+        <div class="swipe-hint">Swipe ↑ / ↓ or press ↑ / ↓</div>
+        <div class="mobile-rail">
+          <button id="railSaveBtn" type="button" title="Save">☆</button>
+          <button id="railNotesBtn" type="button" title="Notes &amp; Details">📝</button>
+          <button id="railDlBtn" type="button" title="Download MP4">⬇</button>
+        </div>
+      </div>
+
+      <div id="infoPane" class="info-pane">
+        <div class="row" style="justify-content:space-between">
+          <div>
+            <strong id="modalTitle">Reel</strong>
+            <div id="modalMeta" style="font-size:12px;color:var(--muted)"></div>
+          </div>
+          <button id="closeModalBtn" class="ghost" type="button">✕</button>
+        </div>
+
+        <div class="row">
+          <button id="prevReelBtn" class="ghost" type="button">↑ Prev</button>
+          <button id="nextReelBtn" class="ghost" type="button">↓ Next</button>
+          <select id="speedSelect" title="Playback speed">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="1.25">1.25×</option>
+            <option value="1.5">1.5×</option>
+            <option value="2">2×</option>
+          </select>
+          <button id="pipBtn" class="ghost" type="button">PiP</button>
+          <button id="modalDlBtn" class="primary" type="button">Download MP4</button>
+        </div>
+
+        <div class="row">
+          <select id="modalCollectionSelect" style="flex:1"></select>
+          <button id="modalSaveBtn" class="ghost" type="button">☆ Save</button>
+        </div>
+
+        <div style="border-top:1px solid var(--border);padding-top:10px">
+          <div style="font-size:12px;font-weight:700;margin-bottom:6px">Moment Notes (Hook / CTA / Editing)</div>
+          <div class="row">
+            <input id="noteInput" type="text" placeholder="Note at current timestamp..." />
+            <button id="addNoteBtn" class="ghost" type="button">Save Moment</button>
+          </div>
+          <div id="notesList" class="notes-list" style="margin-top:8px"></div>
+        </div>
+        <div style="font-size:11px;color:var(--muted)">Swipe ↑/↓ or use keys: ↑/↓ prev/next · Space play/pause · M mute · Esc close</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const userInput = document.getElementById('userInput');
+    const limitInput = document.getElementById('limitInput');
+    const scanBtn = document.getElementById('scanBtn');
+    const statusEl = document.getElementById('status');
+    const toolbarCard = document.getElementById('toolbarCard');
+    const statsRow = document.getElementById('statsRow');
+    const sortSelect = document.getElementById('sortSelect');
+    const advToggleBtn = document.getElementById('advToggleBtn');
+    const advPanel = document.getElementById('advPanel');
+    const rangeInput = document.getElementById('rangeInput');
+    const paritySelect = document.getElementById('paritySelect');
+    const applyRangeBtn = document.getElementById('applyRangeBtn');
+    const selectAllBtn = document.getElementById('selectAllBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const modeSelect = document.getElementById('modeSelect');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const grid = document.getElementById('grid');
+
+    const feedTabBtn = document.getElementById('feedTabBtn');
+    const libraryTabBtn = document.getElementById('libraryTabBtn');
+    const savedCountEl = document.getElementById('savedCount');
+    const themeBtn = document.getElementById('themeBtn');
+    const scanCard = document.getElementById('scanCard');
+    const libraryBar = document.getElementById('libraryBar');
+    const collectionFilter = document.getElementById('collectionFilter');
+    const newCollectionInput = document.getElementById('newCollectionInput');
+    const addCollectionBtn = document.getElementById('addCollectionBtn');
+
+    const playerModal = document.getElementById('playerModal');
+    const playerPane = document.getElementById('playerPane');
+    const infoPane = document.getElementById('infoPane');
+    const playerCounter = document.getElementById('playerCounter');
+    const mobileCloseBtn = document.getElementById('mobileCloseBtn');
+    const railSaveBtn = document.getElementById('railSaveBtn');
+    const railNotesBtn = document.getElementById('railNotesBtn');
+    const railDlBtn = document.getElementById('railDlBtn');
+    const modalVideo = document.getElementById('modalVideo');
+    const videoErrBox = document.getElementById('videoErrBox');
+    const retryVideoBtn = document.getElementById('retryVideoBtn');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalMeta = document.getElementById('modalMeta');
+    const closeModalBtn = document.getElementById('closeModalBtn');
+    const prevReelBtn = document.getElementById('prevReelBtn');
+    const nextReelBtn = document.getElementById('nextReelBtn');
+    const speedSelect = document.getElementById('speedSelect');
+    const pipBtn = document.getElementById('pipBtn');
+    const modalDlBtn = document.getElementById('modalDlBtn');
+    const modalCollectionSelect = document.getElementById('modalCollectionSelect');
+    const modalSaveBtn = document.getElementById('modalSaveBtn');
+    const noteInput = document.getElementById('noteInput');
+    const addNoteBtn = document.getElementById('addNoteBtn');
+    const notesList = document.getElementById('notesList');
+
+    let viewMode = 'feed';
+    let currentUser = '';
+    let feedReels = [];
+    let feedStats = null;
+    let library = { collections: ['Favorites'], saved: {} };
+    const selected = new Set();
+    let visibleList = [];
+
+    // Bug 1 fix: pin the open player to the exact Reel object & code, never a shifting array index.
+    let activeModalReel = null;
+    let modalNavList = [];
+
+    function fmtNum(n) {
+      if (!n) return '—';
+      if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+      if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+      return String(n);
+    }
+
+    function fmtTime(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    }
+
+    function isReelViral(r) {
+      if (typeof r.isViral === 'boolean') return r.isViral;
+      if (typeof r.rawMultiplier === 'number') return r.rawMultiplier >= 2;
+      return false;
+    }
+
+    function setStatus(msg, isErr = false) {
+      statusEl.textContent = msg;
+      statusEl.className = isErr ? 'err' : '';
+    }
+
+    if (localStorage.getItem('igTheme') === 'dark') {
+      document.body.classList.add('dark');
+      themeBtn.textContent = 'Light Mode';
+    }
+    themeBtn.addEventListener('click', () => {
+      const dark = document.body.classList.toggle('dark');
+      localStorage.setItem('igTheme', dark ? 'dark' : 'light');
+      themeBtn.textContent = dark ? 'Light Mode' : 'Dark Mode';
+    });
+
+    advToggleBtn.addEventListener('click', () => {
+      const hidden = advPanel.classList.toggle('hidden');
+      advToggleBtn.textContent = hidden ? 'Advanced Download ▾' : 'Advanced Download ▴';
+    });
+
+    async function refreshLibrary() {
+      const res = await fetch('/api/library');
+      library = await res.json();
+      savedCountEl.textContent = Object.keys(library.saved || {}).length;
+      renderCollectionSelects();
+      if (viewMode === 'library') renderGrid();
+      if (activeModalReel) renderModalMeta();
+    }
+
+    async function mutateLibrary(payload) {
+      const res = await fetch('/api/library', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      library = await res.json();
+      savedCountEl.textContent = Object.keys(library.saved || {}).length;
+      renderCollectionSelects();
+      renderGrid();
+      if (activeModalReel) renderModalMeta();
+    }
+
+    function toggleSaveReel(reel, collection) {
+      if (!reel?.code) return;
+      const saved = library.saved?.[reel.code];
+      const noteCount = saved?.notes?.length || 0;
+      if (saved && noteCount > 0) {
+        const ok = confirm(`Remove this Reel from your library? This will also delete its ${noteCount} saved note(s).`);
+        if (!ok) return;
+      }
+      mutateLibrary({ action: 'toggleSave', reel, collection });
+    }
+
+    function renderCollectionSelects() {
+      const curFilter = collectionFilter.value || 'ALL';
+      collectionFilter.textContent = '';
+      const allOpt = document.createElement('option');
+      allOpt.value = 'ALL';
+      allOpt.textContent = 'All Collections';
+      collectionFilter.appendChild(allOpt);
+
+      modalCollectionSelect.textContent = '';
+      for (const name of library.collections || []) {
+        const o1 = document.createElement('option');
+        o1.value = name;
+        o1.textContent = name;
+        collectionFilter.appendChild(o1);
+
+        const o2 = document.createElement('option');
+        o2.value = name;
+        o2.textContent = name;
+        modalCollectionSelect.appendChild(o2);
+      }
+      collectionFilter.value = curFilter;
+    }
+
+    addCollectionBtn.addEventListener('click', () => {
+      const name = newCollectionInput.value.trim();
+      if (!name) return;
+      newCollectionInput.value = '';
+      mutateLibrary({ action: 'addCollection', name });
+    });
+
+    collectionFilter.addEventListener('change', renderGrid);
+
+    feedTabBtn.addEventListener('click', () => {
+      viewMode = 'feed';
+      feedTabBtn.classList.add('active');
+      libraryTabBtn.classList.remove('active');
+      scanCard.classList.remove('hidden');
+      libraryBar.classList.add('hidden');
+      statsRow.classList.remove('hidden');
+      renderGrid();
+    });
+
+    libraryTabBtn.addEventListener('click', () => {
+      viewMode = 'library';
+      libraryTabBtn.classList.add('active');
+      feedTabBtn.classList.remove('active');
+      scanCard.classList.add('hidden');
+      libraryBar.classList.remove('hidden');
+      statsRow.classList.add('hidden');
+      renderGrid();
+    });
+
+    function getSortedVisibleReels() {
+      let list = viewMode === 'feed'
+        ? [...feedReels]
+        : Object.values(library.saved || {}).filter((r) => {
+            const f = collectionFilter.value;
+            return !f || f === 'ALL' || r.collection === f;
+          });
+
+      const sort = sortSelect.value;
+      if (sort === 'oldest') list.sort((a, b) => (b.index || 0) - (a.index || 0));
+      else if (sort === 'views') list.sort((a, b) => (b.viewsNum || 0) - (a.viewsNum || 0));
+      else if (sort === 'outlier') list.sort((a, b) => (b.rawMultiplier ?? b.multiplier ?? 0) - (a.rawMultiplier ?? a.multiplier ?? 0));
+      else list.sort((a, b) => (a.index || 0) - (b.index || 0));
+      return list;
+    }
+
+    function renderGrid() {
+      visibleList = getSortedVisibleReels();
+      toolbarCard.classList.toggle('hidden', !visibleList.length && viewMode === 'feed');
+      grid.textContent = '';
+
+      visibleList.forEach((r, pos) => {
+        const tile = document.createElement('div');
+        tile.className = 'tile' + (selected.has(r.code) ? ' selected' : '');
+        tile.addEventListener('click', () => openPlayer(r, visibleList));
+
+        if (r.thumb) {
+          const img = document.createElement('img');
+          img.src = `/api/thumb?url=${encodeURIComponent(r.thumb)}`;
+          img.loading = 'lazy';
+          img.onerror = () => img.remove();
+          tile.appendChild(img);
+        }
+
+        const check = document.createElement('button');
+        check.type = 'button';
+        check.className = 'tile-check';
+        check.textContent = selected.has(r.code) ? `✓ #${r.index || pos + 1}` : `#${r.index || pos + 1}`;
+        check.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (selected.has(r.code)) selected.delete(r.code);
+          else selected.add(r.code);
+          renderGrid();
+        });
+        tile.appendChild(check);
+
+        const tr = document.createElement('div');
+        tr.className = 'tile-top-right';
+        if (r.multiplier) {
+          const mb = document.createElement('span');
+          // Bug 3 fix: highlight viral using unrounded ratio (isViral), not rounded display value.
+          mb.className = 'mult-badge' + (isReelViral(r) ? ' viral' : '');
+          mb.textContent = `${r.multiplier}×`;
+          mb.title = `${(r.rawMultiplier ?? r.multiplier).toFixed(2)}× creator median views`;
+          tr.appendChild(mb);
+        }
+        const sb = document.createElement('button');
+        sb.type = 'button';
+        const isSaved = Boolean(library.saved?.[r.code]);
+        sb.className = 'save-btn' + (isSaved ? ' saved' : '');
+        sb.textContent = isSaved ? '★' : '☆';
+        sb.title = isSaved ? 'Remove from library' : 'Save to library';
+        sb.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleSaveReel(r);
+        });
+        tr.appendChild(sb);
+        tile.appendChild(tr);
+
+        const bottom = document.createElement('div');
+        bottom.className = 'tile-bottom';
+        bottom.innerHTML = `<span>${r.views || fmtNum(r.viewsNum)}</span><span>▶</span>`;
+        tile.appendChild(bottom);
+
+        grid.appendChild(tile);
+      });
+
+      // Bug 2 fix: count ONLY currently visible selected reels that will actually be downloaded.
+      const visibleSelectedCount = visibleList.filter((r) => selected.has(r.code)).length;
+      downloadBtn.textContent = `Download Selected (${visibleSelectedCount})`;
+    }
+
+    function loadModalVideo(r, forceRefresh = false) {
+      videoErrBox.classList.add('hidden');
+      const params = new URLSearchParams({ code: r.code });
+      if (forceRefresh) {
+        params.set('refresh', '1');
+        params.set('t', String(Date.now()));
+      } else if (r.url) {
+        params.set('url', r.url);
+      }
+      modalVideo.src = `/api/video?${params.toString()}`;
+      modalVideo.playbackRate = Number(speedSelect.value) || 1;
+      modalVideo.play().catch(() => {});
+    }
+
+    function openPlayer(reel, navSnapshot) {
+      if (!reel) return;
+      if (navSnapshot) modalNavList = [...navSnapshot];
+      if (activeModalReel?.code !== reel.code) noteInput.value = '';
+      activeModalReel = reel;
+      infoPane.classList.remove('drawer-open');
+      playerModal.classList.remove('hidden');
+      loadModalVideo(reel);
+      renderModalMeta();
+    }
+
+    function navigatePlayer(delta) {
+      if (!activeModalReel || !modalNavList.length) return;
+      const curIdx = modalNavList.findIndex((r) => r.code === activeModalReel.code);
+      const nextIdx = curIdx + delta;
+      if (nextIdx < 0 || nextIdx >= modalNavList.length) return;
+      openPlayer(modalNavList[nextIdx]);
+    }
+
+    function renderModalMeta() {
+      const r = activeModalReel;
+      if (!r) return;
+      const navIdx = modalNavList.findIndex((item) => item.code === r.code);
+      playerCounter.textContent = navIdx >= 0 ? `${navIdx + 1} / ${modalNavList.length}` : r.code;
+      prevReelBtn.disabled = navIdx <= 0;
+      nextReelBtn.disabled = navIdx < 0 || navIdx >= modalNavList.length - 1;
+
+      modalTitle.textContent = `#${r.index || (navIdx + 1)} · @${r.username || currentUser}`;
+      const multStr = r.multiplier ? ` · ${r.multiplier}× median` : '';
+      modalMeta.textContent = `${r.views || fmtNum(r.viewsNum)} views${multStr} · ${r.code}`;
+
+      const saved = library.saved?.[r.code];
+      modalSaveBtn.textContent = saved ? '★ Saved' : '☆ Save';
+      modalSaveBtn.className = saved ? 'primary' : 'ghost';
+      railSaveBtn.textContent = saved ? '★' : '☆';
+      railSaveBtn.className = saved ? 'saved' : '';
+      if (saved?.collection) modalCollectionSelect.value = saved.collection;
+
+      notesList.textContent = '';
+      for (const n of saved?.notes || []) {
+        const div = document.createElement('div');
+        div.className = 'note-item';
+        const ts = document.createElement('span');
+        ts.className = 'note-time';
+        ts.textContent = fmtTime(n.time);
+        ts.addEventListener('click', () => {
+          modalVideo.currentTime = n.time;
+          modalVideo.play().catch(() => {});
+        });
+        div.append(ts, document.createTextNode(n.text));
+        notesList.appendChild(div);
+      }
+    }
+
+    function closePlayer() {
+      modalVideo.pause();
+      modalVideo.removeAttribute('src');
+      modalVideo.load();
+      noteInput.value = '';
+      infoPane.classList.remove('drawer-open');
+      playerModal.classList.add('hidden');
+      activeModalReel = null;
+    }
+
+    modalVideo.addEventListener('error', () => {
+      if (activeModalReel) videoErrBox.classList.remove('hidden');
+    });
+    retryVideoBtn.addEventListener('click', () => {
+      if (activeModalReel) loadModalVideo(activeModalReel, true);
+    });
+
+    // Instagram-style vertical swipe up (next) / swipe down (prev) + wheel throttle on playerPane.
+    let touchStartY = null;
+    let touchDeltaY = 0;
+    playerPane.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      touchStartY = e.touches[0].clientY;
+      touchDeltaY = 0;
+    }, { passive: true });
+
+    playerPane.addEventListener('touchmove', (e) => {
+      if (touchStartY === null) return;
+      touchDeltaY = e.touches[0].clientY - touchStartY;
+      const clamped = Math.max(-90, Math.min(90, touchDeltaY * 0.45));
+      modalVideo.style.transform = `translateY(${clamped}px)`;
+    }, { passive: true });
+
+    playerPane.addEventListener('touchend', () => {
+      modalVideo.style.transform = '';
+      if (touchStartY === null) return;
+      const dy = touchDeltaY;
+      touchStartY = null;
+      touchDeltaY = 0;
+      if (dy <= -55) navigatePlayer(1);
+      else if (dy >= 55) navigatePlayer(-1);
+    });
+
+    let wheelLock = false;
+    playerPane.addEventListener('wheel', (e) => {
+      if (wheelLock || Math.abs(e.deltaY) < 35) return;
+      e.preventDefault();
+      wheelLock = true;
+      navigatePlayer(e.deltaY > 0 ? 1 : -1);
+      setTimeout(() => { wheelLock = false; }, 450);
+    }, { passive: false });
+
+    closeModalBtn.addEventListener('click', closePlayer);
+    mobileCloseBtn.addEventListener('click', closePlayer);
+    playerModal.addEventListener('click', (e) => { if (e.target === playerModal) closePlayer(); });
+    prevReelBtn.addEventListener('click', () => navigatePlayer(-1));
+    nextReelBtn.addEventListener('click', () => navigatePlayer(1));
+    speedSelect.addEventListener('change', () => { modalVideo.playbackRate = Number(speedSelect.value) || 1; });
+    pipBtn.addEventListener('click', () => {
+      if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
+      else modalVideo.requestPictureInPicture?.().catch(() => {});
+    });
+
+    railNotesBtn.addEventListener('click', () => infoPane.classList.toggle('drawer-open'));
+    railSaveBtn.addEventListener('click', () => {
+      if (activeModalReel) toggleSaveReel(activeModalReel, modalCollectionSelect.value);
+    });
+    railDlBtn.addEventListener('click', () => {
+      if (activeModalReel) runDownload([activeModalReel], 'single');
+    });
+
+    modalSaveBtn.addEventListener('click', () => {
+      if (!activeModalReel) return;
+      toggleSaveReel(activeModalReel, modalCollectionSelect.value);
+    });
+
+    modalCollectionSelect.addEventListener('change', () => {
+      if (activeModalReel && library.saved?.[activeModalReel.code]) {
+        mutateLibrary({ action: 'setCollection', code: activeModalReel.code, collection: modalCollectionSelect.value });
+      }
+    });
+
+    addNoteBtn.addEventListener('click', () => {
+      const text = noteInput.value.trim();
+      if (!activeModalReel || !text) return;
+      noteInput.value = '';
+      mutateLibrary({
+        action: 'addNote',
+        reel: activeModalReel,
+        collection: modalCollectionSelect.value,
+        time: modalVideo.currentTime || 0,
+        text
+      });
+    });
+
+    modalDlBtn.addEventListener('click', () => {
+      if (activeModalReel) runDownload([activeModalReel], 'single');
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (!activeModalReel) return;
+      if (document.activeElement === noteInput) return;
+      if (e.key === 'Escape') closePlayer();
+      else if (e.key === 'ArrowDown') { e.preventDefault(); navigatePlayer(1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); navigatePlayer(-1); }
+      else if (e.key === ' ') { e.preventDefault(); modalVideo.paused ? modalVideo.play() : modalVideo.pause(); }
+      else if (e.key.toLowerCase() === 'm') modalVideo.muted = !modalVideo.muted;
+    });
+
+    sortSelect.addEventListener('change', renderGrid);
+
+    scanBtn.addEventListener('click', async () => {
+      scanBtn.disabled = true;
+      setStatus('Opening Incognito Chrome and scanning reels...');
+      try {
+        const res = await fetch('/api/scan', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ input: userInput.value, limit: Number(limitInput.value) || 24 })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Scan failed');
+        currentUser = data.username;
+        feedReels = data.reels || [];
+        feedStats = data.stats || null;
+        selected.clear();
+
+        document.getElementById('statCount').textContent = feedStats?.count || 0;
+        document.getElementById('statAvg').textContent = fmtNum(feedStats?.avgViews);
+        document.getElementById('statMedian').textContent = fmtNum(feedStats?.medianViews);
+        document.getElementById('statTop').textContent = feedStats?.topMultiplier ? `${feedStats.topMultiplier}×` : '—';
+
+        const wallNote = data.hitLoginWall ? ' (Instagram logged-out limit reached)' : '';
+        setStatus(`Found ${feedReels.length} reel(s) for @${currentUser}${wallNote}. Click any card to watch, or check #badges to download.`);
+        renderGrid();
+      } catch (err) {
+        setStatus(`Error: ${err.message}`, true);
+      } finally {
+        scanBtn.disabled = false;
+      }
+    });
+
+    function parseRange(spec, parity) {
+      const clean = String(spec || '').trim();
+      if (!clean) throw new Error('Enter a count or range.');
+      const parts = clean.split(',').map((s) => s.trim()).filter(Boolean);
+      const set = new Set();
+      if (parts.length === 1 && /^\d+$/.test(parts[0])) {
+        for (let i = 1; i <= Number(parts[0]); i++) set.add(i);
+      } else {
+        for (const p of parts) {
+          const m = p.match(/^(\d+)\s*[-–]\s*(\d+)$/);
+          if (m) {
+            for (let i = Number(m[1]); i <= Number(m[2]); i++) set.add(i);
+          } else if (/^\d+$/.test(p)) {
+            set.add(Number(p));
+          } else {
+            throw new Error(`Invalid range "${p}"`);
+          }
+        }
+      }
+      let arr = [...set].sort((a, b) => a - b);
+      if (parity === 'odd') arr = arr.filter((n) => n % 2 === 1);
+      if (parity === 'even') arr = arr.filter((n) => n % 2 === 0);
+      return arr;
+    }
+
+    applyRangeBtn.addEventListener('click', () => {
+      try {
+        const numSet = new Set(parseRange(rangeInput.value, paritySelect.value));
+        selected.clear();
+        visibleList.forEach((r, pos) => {
+          if (numSet.has(r.index || pos + 1)) selected.add(r.code);
+        });
+        renderGrid();
+        setStatus(`Selected ${visibleList.filter((r) => selected.has(r.code)).length} reel(s) matching "${rangeInput.value}" (${paritySelect.value}).`);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+
+    selectAllBtn.addEventListener('click', () => {
+      visibleList.forEach((r) => selected.add(r.code));
+      renderGrid();
+    });
+
+    clearBtn.addEventListener('click', () => {
+      selected.clear();
+      renderGrid();
+    });
+
+    async function runDownload(items, mode) {
+      downloadBtn.disabled = true;
+      modalDlBtn.disabled = true;
+      setStatus(`Downloading ${items.length} reel(s) in original quality...`);
+      try {
+        const res = await fetch('/api/download', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ username: currentUser || items[0]?.username || 'instagram', items, mode })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Download failed');
+        const failMsg = data.failed?.length ? ` (${data.failed.length} failed)` : '';
+        setStatus(`Done! Saved ${data.count} MP4(s) to ${data.savedTo}${failMsg}`);
+      } catch (err) {
+        setStatus(`Error: ${err.message}`, true);
+      } finally {
+        downloadBtn.disabled = false;
+        modalDlBtn.disabled = false;
+      }
+    }
+
+    downloadBtn.addEventListener('click', () => {
+      const chosen = visibleList.filter((r) => selected.has(r.code));
+      if (!chosen.length) {
+        setStatus('Select at least one reel using the #badge checkboxes.', true);
+        return;
+      }
+      runDownload(chosen, modeSelect.value);
+    });
+
+    refreshLibrary();
+  </script>
+</body>
+</html>
