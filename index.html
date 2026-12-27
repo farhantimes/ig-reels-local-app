@@ -277,6 +277,47 @@
       text-align: center;
       z-index: 6;
     }
+    .demo-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .demo-stage canvas {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.16s ease-out;
+    }
+    .demo-controls {
+      position: absolute;
+      inset-inline: 10px;
+      bottom: 10px;
+      z-index: 7;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(0, 0, 0, 0.65);
+      padding: 6px 10px;
+      border-radius: 999px;
+      color: #fff;
+      font-size: 11px;
+      backdrop-filter: blur(6px);
+    }
+    .demo-controls button {
+      background: transparent;
+      color: #fff;
+      padding: 2px 6px;
+      min-height: 24px;
+      font-size: 13px;
+    }
+    .demo-controls input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+    }
     .mobile-rail {
       display: none;
       position: absolute;
@@ -437,6 +478,14 @@
           <button id="mobileCloseBtn" type="button" title="Close">✕</button>
         </div>
         <video id="modalVideo" controls playsinline autoplay loop></video>
+        <div id="demoStage" class="demo-stage hidden">
+          <canvas id="demoCanvas" width="360" height="640"></canvas>
+          <div class="demo-controls">
+            <button id="demoPlayBtn" type="button" title="Play/Pause">⏸</button>
+            <input id="demoSeek" type="range" min="0" max="15" step="0.1" value="0" />
+            <span id="demoTime">0:00 / 0:15</span>
+          </div>
+        </div>
         <div id="videoErrBox" class="video-err hidden">
           <div>Could not load video stream.</div>
           <button id="retryVideoBtn" class="primary" type="button">Retry</button>
@@ -528,6 +577,12 @@
     const railNotesBtn = document.getElementById('railNotesBtn');
     const railDlBtn = document.getElementById('railDlBtn');
     const modalVideo = document.getElementById('modalVideo');
+    const demoStage = document.getElementById('demoStage');
+    const demoCanvas = document.getElementById('demoCanvas');
+    const demoCtx = demoCanvas.getContext('2d');
+    const demoPlayBtn = document.getElementById('demoPlayBtn');
+    const demoSeek = document.getElementById('demoSeek');
+    const demoTimeEl = document.getElementById('demoTime');
     const videoErrBox = document.getElementById('videoErrBox');
     const retryVideoBtn = document.getElementById('retryVideoBtn');
     const modalTitle = document.getElementById('modalTitle');
@@ -594,16 +649,162 @@
       advToggleBtn.textContent = hidden ? 'Advanced Download ▾' : 'Advanced Download ▴';
     });
 
-    async function refreshLibrary() {
-      const res = await fetch('/api/library');
-      library = await res.json();
+    let isDemoMode = location.hostname.endsWith('github.io') || location.protocol === 'file:';
+    let demoRaf = null;
+    let demoPlaying = false;
+    let demoTime = 0;
+    let demoLastTick = 0;
+    const DEMO_DURATION = 15;
+
+    function makeDemoThumb(title, c1, c2, badge) {
+      const cv = document.createElement('canvas');
+      cv.width = 360;
+      cv.height = 640;
+      const ctx = cv.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 360, 640);
+      g.addColorStop(0, c1);
+      g.addColorStop(1, c2);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 360, 640);
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
+      ctx.beginPath(); ctx.arc(290, 130, 110, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.beginPath(); ctx.arc(70, 520, 130, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.38)';
+      ctx.fillRect(24, 420, 312, 126);
+      ctx.fillStyle = 'rgba(255,255,255,0.82)';
+      ctx.font = '700 14px -apple-system, sans-serif';
+      ctx.fillText(badge, 40, 454);
+      ctx.fillStyle = '#fff';
+      ctx.font = '800 22px -apple-system, sans-serif';
+      ctx.fillText(title, 40, 492);
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.font = '500 13px -apple-system, sans-serif';
+      ctx.fillText('Interactive Demo Reel · 0:15', 40, 524);
+      return cv.toDataURL('image/png');
+    }
+
+    function buildDemoReels(username, limit = 8) {
+      const samples = [
+        { code: 'DEMO_HOOK1', viewsNum: 290000, views: '290K', hook: '3-Sec Outfit Swap', c1: '#e1306c', c2: '#5b21b6', tag: 'VIRAL HOOK' },
+        { code: 'DEMO_HOOK2', viewsNum: 184000, views: '184K', hook: 'Price Reveal Hook', c1: '#f59e0b', c2: '#b91c1c', tag: 'SALES CTA' },
+        { code: 'DEMO_EDGE1', viewsNum: 39200, views: '39.2K', hook: '1.96x Edge Case', c1: '#2563eb', c2: '#1e1b4b', tag: 'NOT VIRAL' },
+        { code: 'DEMO_EXACT', viewsNum: 40000, views: '40K', hook: 'Exact 2.0x Viral', c1: '#059669', c2: '#064e3b', tag: 'VIRAL 2.0x' },
+        { code: 'DEMO_EDIT1', viewsNum: 116000, views: '116K', hook: 'Match-Cut Edit', c1: '#db2777', c2: '#1f2937', tag: 'EDITING' },
+        { code: 'DEMO_BASE1', viewsNum: 20000, views: '20K', hook: 'Median Baseline', c1: '#4b5563', c2: '#111827', tag: 'BASELINE' },
+        { code: 'DEMO_BASE2', viewsNum: 20000, views: '20K', hook: 'Behind The Scenes', c1: '#0f766e', c2: '#134e4a', tag: 'STORY' },
+        { code: 'DEMO_BASE3', viewsNum: 12400, views: '12.4K', hook: 'Quick Styling Tip', c1: '#6366f1', c2: '#312e81', tag: 'TUTORIAL' }
+      ].slice(0, Math.max(1, Math.min(limit, 8)));
+
+      const sorted = samples.map((s) => s.viewsNum).sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      const rawMedian = sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+      const medianViews = Math.round(rawMedian);
+      const avgViews = Math.round(sorted.reduce((a, b) => a + b, 0) / sorted.length);
+      let topMultiplier = 0;
+
+      const reels = samples.map((s, idx) => {
+        const rawMultiplier = rawMedian > 0 ? s.viewsNum / rawMedian : null;
+        const multiplier = rawMultiplier !== null ? Math.round(rawMultiplier * 10) / 10 : null;
+        const isViral = rawMultiplier !== null && rawMultiplier >= 2;
+        if (multiplier && multiplier > topMultiplier) topMultiplier = multiplier;
+        return {
+          index: idx + 1,
+          code: s.code,
+          username,
+          views: s.views,
+          viewsNum: s.viewsNum,
+          rawMultiplier,
+          multiplier,
+          isViral,
+          hook: s.hook,
+          c1: s.c1,
+          c2: s.c2,
+          thumb: makeDemoThumb(s.hook, s.c1, s.c2, s.tag)
+        };
+      });
+      return { username, reels, stats: { count: reels.length, avgViews, medianViews, topMultiplier } };
+    }
+
+    function loadDemoLibrary() {
+      try {
+        const raw = JSON.parse(localStorage.getItem('igDemoLibrary') || 'null');
+        if (raw && Array.isArray(raw.collections) && raw.saved) return raw;
+      } catch {}
+      return { collections: ['Favorites', 'Viral Hooks', 'Editing Ideas'], saved: {} };
+    }
+
+    function saveDemoLibrary(lib) {
+      localStorage.setItem('igDemoLibrary', JSON.stringify(lib));
+    }
+
+    function applyFeedData(data, prefix = '') {
+      currentUser = data.username;
+      feedReels = data.reels || [];
+      feedStats = data.stats || null;
+      selected.clear();
+      document.getElementById('statCount').textContent = feedStats?.count || 0;
+      document.getElementById('statAvg').textContent = fmtNum(feedStats?.avgViews);
+      document.getElementById('statMedian').textContent = fmtNum(feedStats?.medianViews);
+      document.getElementById('statTop').textContent = feedStats?.topMultiplier ? `${feedStats.topMultiplier}×` : '—';
+      const wallNote = data.hitLoginWall ? ' (Instagram logged-out limit reached)' : '';
+      setStatus(`${prefix}Found ${feedReels.length} reel(s) for @${currentUser}${wallNote}. Click any card to watch, or check #badges to download.`);
+      renderGrid();
+    }
+
+    function enterDemoMode() {
+      isDemoMode = true;
+      library = loadDemoLibrary();
       savedCountEl.textContent = Object.keys(library.saved || {}).length;
       renderCollectionSelects();
-      if (viewMode === 'library') renderGrid();
-      if (activeModalReel) renderModalMeta();
+      const user = (userInput.value || 'officialaliayan').replace(/^@/, '').trim() || 'officialaliayan';
+      applyFeedData(buildDemoReels(user, Number(limitInput.value) || 8), 'Interactive Demo Mode (sample Reels · run locally with node server.mjs for live Instagram scanning) — ');
+    }
+
+    async function refreshLibrary() {
+      if (isDemoMode) {
+        enterDemoMode();
+        return;
+      }
+      try {
+        const res = await fetch('/api/library');
+        const ct = res.headers.get('content-type') || '';
+        if (!res.ok || !ct.includes('application/json')) throw new Error('No local backend');
+        library = await res.json();
+        savedCountEl.textContent = Object.keys(library.saved || {}).length;
+        renderCollectionSelects();
+        if (viewMode === 'library') renderGrid();
+        if (activeModalReel) renderModalMeta();
+      } catch {
+        enterDemoMode();
+      }
     }
 
     async function mutateLibrary(payload) {
+      if (isDemoMode) {
+        const lib = loadDemoLibrary();
+        if (payload.action === 'addCollection' && payload.name) {
+          const name = String(payload.name).trim();
+          if (name && !lib.collections.includes(name)) lib.collections.push(name);
+        } else if (payload.action === 'toggleSave' && payload.reel?.code) {
+          const code = payload.reel.code;
+          if (lib.saved[code] && !payload.forceKeep) delete lib.saved[code];
+          else lib.saved[code] = { ...payload.reel, collection: payload.collection || lib.saved[code]?.collection || lib.collections[0], notes: lib.saved[code]?.notes || [], savedAt: lib.saved[code]?.savedAt || new Date().toISOString() };
+        } else if (payload.action === 'setCollection' && payload.code && lib.saved[payload.code]) {
+          lib.saved[payload.code].collection = payload.collection;
+        } else if (payload.action === 'addNote' && payload.reel?.code && payload.text) {
+          const code = payload.reel.code;
+          if (!lib.saved[code]) lib.saved[code] = { ...payload.reel, collection: payload.collection || lib.collections[0], notes: [], savedAt: new Date().toISOString() };
+          lib.saved[code].notes.push({ time: Number(payload.time) || 0, text: String(payload.text).trim(), createdAt: new Date().toISOString() });
+        }
+        saveDemoLibrary(lib);
+        library = lib;
+        savedCountEl.textContent = Object.keys(library.saved || {}).length;
+        renderCollectionSelects();
+        renderGrid();
+        if (activeModalReel) renderModalMeta();
+        return;
+      }
       const res = await fetch('/api/library', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -707,7 +908,7 @@
 
         if (r.thumb) {
           const img = document.createElement('img');
-          img.src = `/api/thumb?url=${encodeURIComponent(r.thumb)}`;
+          img.src = r.thumb.startsWith('data:') ? r.thumb : `/api/thumb?url=${encodeURIComponent(r.thumb)}`;
           img.loading = 'lazy';
           img.onerror = () => img.remove();
           tile.appendChild(img);
@@ -761,8 +962,69 @@
       downloadBtn.textContent = `Download Selected (${visibleSelectedCount})`;
     }
 
+    function stopDemoLoop() {
+      demoPlaying = false;
+      if (demoRaf) cancelAnimationFrame(demoRaf);
+      demoRaf = null;
+    }
+
+    function drawDemoFrame(r) {
+      const w = demoCanvas.width;
+      const h = demoCanvas.height;
+      const g = demoCtx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, r.c1 || '#e1306c');
+      g.addColorStop(1, r.c2 || '#1e1b4b');
+      demoCtx.fillStyle = g;
+      demoCtx.fillRect(0, 0, w, h);
+      const pulse = Math.sin(demoTime * 3.2) * 18;
+      demoCtx.fillStyle = 'rgba(255,255,255,0.12)';
+      demoCtx.beginPath();
+      demoCtx.arc(w * 0.78, h * 0.24 + pulse, 82, 0, Math.PI * 2);
+      demoCtx.fill();
+      demoCtx.fillStyle = 'rgba(0,0,0,0.38)';
+      demoCtx.fillRect(22, h * 0.56, w - 44, 126);
+      demoCtx.fillStyle = '#fff';
+      demoCtx.font = '700 22px -apple-system, sans-serif';
+      demoCtx.fillText(r.hook || r.code, 38, h * 0.56 + 44);
+      demoCtx.fillStyle = 'rgba(255,255,255,0.85)';
+      demoCtx.font = '600 14px -apple-system, sans-serif';
+      demoCtx.fillText(`@${r.username || currentUser} · ${r.views || fmtNum(r.viewsNum)} views`, 38, h * 0.56 + 76);
+      demoCtx.fillStyle = 'rgba(255,255,255,0.72)';
+      demoCtx.font = '500 12px -apple-system, sans-serif';
+      demoCtx.fillText(demoPlaying ? 'Playing animated demo preview' : 'Paused', 38, h * 0.56 + 104);
+      demoSeek.value = String(demoTime.toFixed(1));
+      demoTimeEl.textContent = `${fmtTime(demoTime)} / ${fmtTime(DEMO_DURATION)}`;
+      demoPlayBtn.textContent = demoPlaying ? '⏸' : '▶';
+    }
+
+    function tickDemo(ts) {
+      if (!activeModalReel || !isDemoMode) return;
+      if (demoPlaying) {
+        const dt = demoLastTick ? Math.min(0.2, (ts - demoLastTick) / 1000) : 0;
+        demoTime = (demoTime + dt * (Number(speedSelect.value) || 1)) % DEMO_DURATION;
+      }
+      demoLastTick = ts;
+      drawDemoFrame(activeModalReel);
+      demoRaf = requestAnimationFrame(tickDemo);
+    }
+
+    demoPlayBtn.addEventListener('click', () => { demoPlaying = !demoPlaying; demoLastTick = performance.now(); });
+    demoSeek.addEventListener('input', () => { demoTime = Number(demoSeek.value) || 0; if (activeModalReel) drawDemoFrame(activeModalReel); });
+
     function loadModalVideo(r, forceRefresh = false) {
       videoErrBox.classList.add('hidden');
+      if (isDemoMode) {
+        modalVideo.classList.add('hidden');
+        demoStage.classList.remove('hidden');
+        stopDemoLoop();
+        demoTime = 0;
+        demoPlaying = true;
+        demoLastTick = performance.now();
+        demoRaf = requestAnimationFrame(tickDemo);
+        return;
+      }
+      demoStage.classList.add('hidden');
+      modalVideo.classList.remove('hidden');
       const params = new URLSearchParams({ code: r.code });
       if (forceRefresh) {
         params.set('refresh', '1');
@@ -821,8 +1083,14 @@
         ts.className = 'note-time';
         ts.textContent = fmtTime(n.time);
         ts.addEventListener('click', () => {
-          modalVideo.currentTime = n.time;
-          modalVideo.play().catch(() => {});
+          if (isDemoMode) {
+            demoTime = Math.min(DEMO_DURATION - 0.1, Number(n.time) || 0);
+            demoPlaying = true;
+            drawDemoFrame(r);
+          } else {
+            modalVideo.currentTime = n.time;
+            modalVideo.play().catch(() => {});
+          }
         });
         div.append(ts, document.createTextNode(n.text));
         notesList.appendChild(div);
@@ -830,6 +1098,7 @@
     }
 
     function closePlayer() {
+      stopDemoLoop();
       modalVideo.pause();
       modalVideo.removeAttribute('src');
       modalVideo.load();
@@ -919,7 +1188,7 @@
         action: 'addNote',
         reel: activeModalReel,
         collection: modalCollectionSelect.value,
-        time: modalVideo.currentTime || 0,
+        time: isDemoMode ? demoTime : (modalVideo.currentTime || 0),
         text
       });
     });
@@ -934,13 +1203,18 @@
       if (e.key === 'Escape') closePlayer();
       else if (e.key === 'ArrowDown') { e.preventDefault(); navigatePlayer(1); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); navigatePlayer(-1); }
-      else if (e.key === ' ') { e.preventDefault(); modalVideo.paused ? modalVideo.play() : modalVideo.pause(); }
+      else if (e.key === ' ') { e.preventDefault(); if (isDemoMode) { demoPlaying = !demoPlaying; demoLastTick = performance.now(); } else { modalVideo.paused ? modalVideo.play() : modalVideo.pause(); } }
       else if (e.key.toLowerCase() === 'm') modalVideo.muted = !modalVideo.muted;
     });
 
     sortSelect.addEventListener('change', renderGrid);
 
     scanBtn.addEventListener('click', async () => {
+      if (isDemoMode) {
+        const clean = (userInput.value || 'officialaliayan').replace(/^@/, '').replace(/.*instagram\.com\//i, '').split('/')[0].trim() || 'officialaliayan';
+        applyFeedData(buildDemoReels(clean, Number(limitInput.value) || 8), 'Interactive Demo Mode — ');
+        return;
+      }
       scanBtn.disabled = true;
       setStatus('Opening Incognito Chrome and scanning reels...');
       try {
@@ -951,19 +1225,7 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Scan failed');
-        currentUser = data.username;
-        feedReels = data.reels || [];
-        feedStats = data.stats || null;
-        selected.clear();
-
-        document.getElementById('statCount').textContent = feedStats?.count || 0;
-        document.getElementById('statAvg').textContent = fmtNum(feedStats?.avgViews);
-        document.getElementById('statMedian').textContent = fmtNum(feedStats?.medianViews);
-        document.getElementById('statTop').textContent = feedStats?.topMultiplier ? `${feedStats.topMultiplier}×` : '—';
-
-        const wallNote = data.hitLoginWall ? ' (Instagram logged-out limit reached)' : '';
-        setStatus(`Found ${feedReels.length} reel(s) for @${currentUser}${wallNote}. Click any card to watch, or check #badges to download.`);
-        renderGrid();
+        applyFeedData(data);
       } catch (err) {
         setStatus(`Error: ${err.message}`, true);
       } finally {
@@ -1021,6 +1283,19 @@
     });
 
     async function runDownload(items, mode) {
+      if (isDemoMode) {
+        const rows = [['Index', 'Username', 'Code', 'Views', 'Multiplier', 'Viral']];
+        for (const r of items) rows.push([r.index || '', r.username || currentUser, r.code, r.viewsNum || r.views || '', r.multiplier || '', isReelViral(r) ? 'Yes' : 'No']);
+        const csv = rows.map((row) => row.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = (currentUser || 'demo') + '-reels-summary.csv';
+        a.click();
+        URL.revokeObjectURL(a.href);
+        setStatus('Demo mode: exported CSV summary for ' + items.length + ' reel(s). Run locally with node server.mjs for original MP4/ZIP downloads.');
+        return;
+      }
       downloadBtn.disabled = true;
       modalDlBtn.disabled = true;
       setStatus(`Downloading ${items.length} reel(s) in original quality...`);
